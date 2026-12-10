@@ -8,6 +8,55 @@ The project is intentionally compact: a pure calculator domain, a dependency-fre
 Node HTTP server, a static browser UI, and tests that climb the test pyramid from
 unit checks to Screenplay-backed Gherkin scenarios.
 
+## Development Workflow
+
+Calculator is closed. Backlog v21 and the terminal handover agree. Preserve the pinned v0.3.0
+provider. Runtime switching and later phases need a new owner decision.
+
+  - **What is authoritative now?** Read the [backlog](docs/backlog.md),
+    [plan index](docs/implementation-plans/_index.md) and [local decisions](#local-decisions-and-checks).
+    An older worklist or handover grants no new authority.
+  - **Does the change need a plan?** Record the reason for routine inspection,
+    planning, factual updates, handovers or corrections that preserve meaning.
+    Existing checks still apply. For substantive work use the
+    [plan template](docs/templates/implementation-plan.template.md), save and
+    index the full proposal, present it and wait for explicit approval of that version.
+  - **May work start or continue?** Record the owner, date, scope, version and
+    merge authority. Commit the approved plan and index first. Recheck before
+    starting, resuming, each loop and delegation. Stop on missing, stale,
+    conflicting or withdrawn permission. When unattended, record the hold
+    and next decision. For material changes preserve the old plan, link both
+    versions and seek fresh approval.
+  - **What proves delivery?** Run the checks below, including a failing control
+    and recovery. Inspect [CI](.github/workflows/ci.yml) on the exact draft
+    and integrated revisions. The owner decides each merge. Withdraw a failed
+    draft or propose a reviewed revert and repeat affected checks.
+  - **What remains?** Append commands, counts, skips, limitations, rollback
+    and open decisions to Outcome. Verify integration and any deployment before
+    dating delivery. Update the index and link [logs](docs/implementation-logs/)
+    and handover evidence. Ask the maintainer for private records when needed.
+    Keep public summaries role-based and usable from this checkout.
+
+Track `approved` and `delivered` independently. Use `pending` before each starts,
+`in-progress` during review or delivery and a quoted UTC date when achieved.
+Stop on `blocked`, `deferred`, `rejected`, `cancelled` or `superseded`. Preserve
+earned dates and record why work stopped. Recheck authority before continuing.
+See the [workflow decision](docs/implementation-plans/2026-12-10_lifecycle-p7-b3-workflow.md).
+
+### Local decisions and checks
+
+Read the [provider decisions](docs/adr/README.md) in order, especially the [release
+pin](docs/adr/0002-consume-screenplay-provider-via-pinned-release.md) and [bounded
+proof](docs/adr/0003-bound-provider-portability-proof.md). Use the
+[architecture](docs/project-structure-and-test-architecture.md) and [closure
+log](docs/implementation-logs/2026-08-19_cal-22-25-provider-switching-closeout.md) for
+context.
+
+Use Node 20 and the locked Playwright browsers. Run `npm ci`, `npm run verify` and `npm run
+docs:api`. Check the immutable provider, import boundary, types, build and API reference.
+Expect nine dual-provider checks and 42 remaining tests. Verify the [Pages
+build](.github/workflows/pages.yml), deployed commit and live API links on main.
+
 ## What This Demonstrates
 
 - Test pyramid: fast domain tests, REST integration tests, and focused BDD UI/API scenarios.
