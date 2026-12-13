@@ -7,7 +7,8 @@
 
 # Calculator Screenplay BDD — Backlog
 
-**Version:** 21 — **PROJECT CLOSED / RESTING** (2026-08-19): the authoritative backlog has zero
+**Version:** 22 — one unauthorised candidate, CAL-C1, recorded under Potential Next Steps from the portfolio verdict-script survey (P-15) on 2026-12-13; still closed and resting, zero outstanding.
+**Version 21** — **PROJECT CLOSED / RESTING** (2026-08-19): the authoritative backlog has zero
 outstanding work after Provider-switching Phase 2. The final verification sweep found `main` clean
 at `d043a35` and passed `npm run verify` (9 provider-contract checks + 42 remaining tests) plus a
 zero-vulnerability audit. Required
@@ -655,6 +656,19 @@ backlog.
 2. ✅ **CAL-06/CAL-11/CAL-12** — DONE 2026-07-17 (PR #15). OpenAPI contract-drift guard, total UI
    controller error handling, and closing the write-only `Remember` loop. See the "2026-07-17
    optional-refinement close-out" entry under Resolved Risks above for detail and commits.
+
+### Candidates (not authorised)
+
+**CAL-C1 — prove the three `verify` contract scripts fail on bad input.** Recorded on 2026-12-13 from
+P-15 batch 2 of the portfolio
+[verdict-script survey](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/portfolio-docs/PORTFOLIO_VERDICT_SCRIPT_NEGATIVE_CONTROLS_SURVEY_2026-12-12.md),
+read at `b15c03f`, under the owner-approved
+[batch 2 plan](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/docs/implementation-plans/2026-12-12_p15-phase1-batch2-sort-remaining-rows.md).
+Not promoted: it is not counted as outstanding and does not reopen the project, which still needs a
+fresh review or explicit owner promotion first. The tests never reference `scripts/`, so nothing
+proves that `scripts/check-api-docs.mjs`, `scripts/check-screenplay-boundary.mjs` or
+`scripts/check-screenplay-provider.mjs` fails when its inputs are missing, empty or inconsistent.
+Suggested: one bad-input fixture per script, checked at the exit code. Suggested priority: LOW.
 
 ---
 
