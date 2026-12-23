@@ -8,8 +8,8 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { URL } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { URL, fileURLToPath } from 'node:url';
 import {
   CalculationValidationError,
   UnsupportedCalculationError,
@@ -19,6 +19,7 @@ import {
 import { openApiDocument } from './openApiDocument.js';
 
 const MAX_REQUEST_BODY_BYTES = 10 * 1024;
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 class RequestBodyTooLargeError extends Error {}
 
@@ -35,7 +36,16 @@ export interface CalculatorServerOptions {
 
 export function createCalculatorServer(options: CalculatorServerOptions): CalculatorServer {
   const server = createServer((request, response) => {
-    void routeRequest(request, response);
+    void routeRequest(request, response).catch(() => {
+      if (!response.headersSent) {
+        sendJson(response, 500, {
+          error: 'Internal Server Error',
+          details: ['The calculator failed unexpectedly.'],
+        });
+      } else if (!response.writableEnded) {
+        response.end();
+      }
+    });
   });
 
   return {
@@ -73,9 +83,14 @@ export function createCalculatorServer(options: CalculatorServerOptions): Calcul
 }
 
 async function routeRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
-  const path = request.url
-    ? new URL(request.url, 'http://calculator.local').pathname
-    : '/';
+  const path = parseRequestPathname(request.url);
+  if (path === undefined) {
+    sendJson(response, 400, {
+      error: 'Bad Request',
+      details: ['Request URL is malformed.'],
+    });
+    return;
+  }
 
   if (request.method === 'GET' && path === '/health') {
     sendJson(response, 200, { status: 'ok' });
@@ -224,6 +239,21 @@ function sendJson(response: ServerResponse, statusCode: number, body: unknown): 
   response.end(payload);
 }
 
+function parseRequestPathname(rawUrl: string | undefined): string | undefined {
+  if (!rawUrl) {
+    return '/';
+  }
+
+  try {
+    return new URL(rawUrl, 'http://calculator.local').pathname;
+  } catch (error) {
+    if (error instanceof TypeError) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
 function isStaticAssetPath(path: string): boolean {
   return path === '/' || path === '/index.html' || path === '/styles.css' || path === '/uiController.js';
 }
@@ -231,20 +261,20 @@ function isStaticAssetPath(path: string): boolean {
 function assetFor(path: string): { readonly filePath: string; readonly contentType: string } {
   if (path === '/uiController.js') {
     return {
-      filePath: join(process.cwd(), 'dist', 'uiController.js'),
+      filePath: join(packageRoot, 'dist', 'uiController.js'),
       contentType: 'text/javascript; charset=utf-8',
     };
   }
 
   if (path === '/styles.css') {
     return {
-      filePath: join(process.cwd(), 'public', 'styles.css'),
+      filePath: join(packageRoot, 'public', 'styles.css'),
       contentType: 'text/css; charset=utf-8',
     };
   }
 
   return {
-    filePath: join(process.cwd(), 'public', 'index.html'),
+    filePath: join(packageRoot, 'public', 'index.html'),
     contentType: 'text/html; charset=utf-8',
   };
 }

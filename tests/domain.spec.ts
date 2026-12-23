@@ -84,4 +84,27 @@ test.describe('Calculator domain', () => {
     });
     expect(Number.isFinite(oneThird)).toBe(true);
   });
+
+  test('rejects calculations whose result overflows to a non-finite number', () => {
+    const overflowCases = [
+      { leftOperand: 1e308, operator: 'multiply', rightOperand: 10 },
+      { leftOperand: -1e308, operator: 'multiply', rightOperand: 10 },
+      { leftOperand: 1e308, operator: 'divide', rightOperand: 1e-10 },
+      { leftOperand: 1e308, operator: 'add', rightOperand: 1e308 },
+    ] as const;
+
+    for (const overflowCase of overflowCases) {
+      let caught: unknown;
+      try {
+        calculate(overflowCase);
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(UnsupportedCalculationError);
+      expect((caught as UnsupportedCalculationError).details).toEqual([
+        'Calculation result must be a finite number.',
+      ]);
+    }
+  });
 });

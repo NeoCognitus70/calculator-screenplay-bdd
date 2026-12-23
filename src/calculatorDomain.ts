@@ -65,6 +65,10 @@ export function calculate(request: CalculationRequest): CalculationSuccessRespon
 
   const result = applyOperator(request.operator, request.leftOperand, request.rightOperand);
 
+  if (!Number.isFinite(result)) {
+    throw new UnsupportedCalculationError(['Calculation result must be a finite number.']);
+  }
+
   return {
     result,
     expression: `${request.leftOperand} ${symbolFor(request.operator)} ${request.rightOperand} = ${result}`,

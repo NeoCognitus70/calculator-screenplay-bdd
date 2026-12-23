@@ -62,3 +62,157 @@ test.describe('Calculator UI controller input validation (CAL-17)', () => {
     });
   }
 });
+
+test.describe('Calculator UI controller state machine and concurrency (CAL-26)', () => {
+  test('starts in idle state and resets cleanly without aria-busy', async ({ page }) => {
+    await page.goto('/');
+
+    const result = page.locator('#calculation-result');
+    await expect(result).toHaveAttribute('data-state', 'idle');
+    await expect(result).not.toHaveAttribute('aria-busy', 'true');
+
+    await page.getByRole('button', { name: 'Calculate' }).click();
+    await expect(result).toHaveAttribute('data-state', 'success');
+    await expect(result).toHaveText('7 + 5 = 12');
+    await expect(result).not.toHaveAttribute('aria-busy', 'true');
+
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(result).toHaveAttribute('data-state', 'idle');
+    await expect(result).toHaveText('Enter values and calculate.');
+    await expect(result).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  test('transitions to pending with aria-busy while a second calculation is in flight', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const result = page.locator('#calculation-result');
+
+    await page.getByRole('button', { name: 'Calculate' }).click();
+    await expect(result).toHaveAttribute('data-state', 'success');
+    await expect(result).toHaveText('7 + 5 = 12');
+
+    let releaseSecondResponse: (() => void) | undefined;
+    const secondRequestReachedServer = new Promise<void>((resolve) => {
+      void page.route('**/api/calculations', async (route) => {
+        resolve();
+        await new Promise<void>((release) => {
+          releaseSecondResponse = release;
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          body: JSON.stringify({ result: 48, expression: '8 * 6 = 48' }),
+        });
+      });
+    });
+
+    await page.getByLabel('Left operand').fill('8');
+    await page.getByLabel('Operator').selectOption('multiply');
+    await page.getByLabel('Right operand').fill('6');
+    await page.getByRole('button', { name: 'Calculate' }).click();
+
+    await secondRequestReachedServer;
+
+    await expect(result).toHaveAttribute('data-state', 'pending');
+    await expect(result).toHaveAttribute('aria-busy', 'true');
+    await expect(
+      page.locator('#calculation-result[data-state="success"], #calculation-result[data-state="error"]'),
+    ).toHaveCount(0);
+
+    releaseSecondResponse?.();
+
+    await expect(result).toHaveAttribute('data-state', 'success');
+    await expect(result).not.toHaveAttribute('aria-busy', 'true');
+    await expect(result).toHaveText('8 * 6 = 48');
+  });
+
+  test('ignores stale responses from earlier submissions and after reset', async ({ page }) => {
+    await page.goto('/');
+    const result = page.locator('#calculation-result');
+
+    let releaseFirst: (() => void) | undefined;
+    let releaseThird: (() => void) | undefined;
+    let requestCount = 0;
+
+    let firstReached: (() => void) | undefined;
+    const firstInFlight = new Promise<void>((resolve) => {
+      firstReached = resolve;
+    });
+    let thirdReached: (() => void) | undefined;
+    const thirdInFlight = new Promise<void>((resolve) => {
+      thirdReached = resolve;
+    });
+
+    await page.route('**/api/calculations', async (route) => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        firstReached?.();
+        await new Promise<void>((release) => {
+          releaseFirst = release;
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          body: JSON.stringify({ result: 11, expression: '10 + 1 = 11' }),
+        });
+        return;
+      }
+      if (requestCount === 2) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          body: JSON.stringify({ result: 22, expression: '20 + 2 = 22' }),
+        });
+        return;
+      }
+
+      thirdReached?.();
+      await new Promise<void>((release) => {
+        releaseThird = release;
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({ result: 33, expression: '30 + 3 = 33' }),
+      });
+    });
+
+    // Submission 1 (held open)
+    await page.getByLabel('Left operand').fill('10');
+    await page.getByLabel('Operator').selectOption('add');
+    await page.getByLabel('Right operand').fill('1');
+    await page.getByRole('button', { name: 'Calculate' }).click();
+    await firstInFlight;
+    await expect(result).toHaveAttribute('data-state', 'pending');
+
+    // Submission 2 (resolves immediately)
+    await page.getByLabel('Left operand').fill('20');
+    await page.getByLabel('Right operand').fill('2');
+    await page.getByRole('button', { name: 'Calculate' }).click();
+    await expect(result).toHaveAttribute('data-state', 'success');
+    await expect(result).toHaveText('20 + 2 = 22');
+
+    // Now release stale Submission 1; newer Submission 2 must not be overwritten.
+    releaseFirst?.();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await expect(result).toHaveAttribute('data-state', 'success');
+    await expect(result).toHaveText('20 + 2 = 22');
+
+    // Submission 3 (held open), then user clicks Reset before it finishes.
+    await page.getByLabel('Left operand').fill('30');
+    await page.getByLabel('Right operand').fill('3');
+    await page.getByRole('button', { name: 'Calculate' }).click();
+    await thirdInFlight;
+    await expect(result).toHaveAttribute('data-state', 'pending');
+
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(result).toHaveAttribute('data-state', 'idle');
+    await expect(result).not.toHaveAttribute('aria-busy', 'true');
+
+    releaseThird?.();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await expect(result).toHaveAttribute('data-state', 'idle');
+    await expect(result).toHaveText('Enter values and calculate.');
+  });
+});
