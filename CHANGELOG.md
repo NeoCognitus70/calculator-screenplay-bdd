@@ -19,8 +19,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+> Release-cut policy (`CAL-26` Decision `C-5(a)`, 2026-12-23): `0.2.0` remains the latest cut
+> version across `package.json`, `package-lock.json`, and `src/openApiDocument.ts` while the
+> repository returns to closed/resting status after `CAL-26`.
+
+### Added
+
+- Added portfolio-standard dependency audit governance and `CAL-C1` negative-control tests
+  (`CAL-26` / `XPS-01` Tranche 3, owner-approved 2026-12-23 with `C-1(a)` through `C-5(a)`):
+  `.nvmrc` pinned to Node `24` LTS, `docs/dependency-audit-policy.md`, zero-dependency fail-closed
+  validator `scripts/check-dependency-audit.mjs` (`npm run audit:ci`), weekly scheduled
+  `.github/workflows/dependency-audit.yml` (`cron: '0 6 * * 1'`, `contents: read`, SHA-pinned
+  Actions, 7-day `.results/audit/` artefact upload), and `tests/contractScripts.spec.ts` proving
+  all five repository scripts and workflow governance fail closed via pure helpers and real
+  subprocess exit codes.
+- Recorded post-Phase-2 governance additions from PRs #43 to #46:
+  `LIFECYCLE-P7-B3` local development workflow, plan index, and plan template (PRs #43 and #44,
+  2026-12-10); `CAL-C1` verdict-script negative-control candidate recorded in backlog v22 (PR #45,
+  2026-12-13, now promoted and resolved inside `CAL-26`); and the Antigravity Gemini 4 v1 code
+  review (PR #46, 2026-12-13).
+- Added the deterministic, self-contained static API reference (`CAL-21`, PRs #30 and #31,
+  2026-08-04, retroactively recorded here for completeness): pure `src/apidocs/renderApiReference.ts`
+  and `src/apidocs/generateApiDocs.ts`, `scripts/generate-api-docs.mjs`, `scripts/check-api-docs.mjs`,
+  and `.github/workflows/pages.yml` publishing `https://neocognitus70.github.io/calculator-screenplay-bdd/`.
+
 ### Changed
 
+- Hardened BDD fixtures, guard scripts, workflows, and documentation in `CAL-26` (`R-03`, `R-04`,
+  `R-07`, `R-08`, `R-09`):
+  - Split `calculatorScenario` into profile-specific Playwright fixtures `calculatorRestScenario`
+    (`{ request }`, zero Chromium launch or blank screenshots) and `calculatorBrowserScenario`
+    (`{ page }`), backed by `createCalculatorRestScenario` and `createCalculatorBrowserScenario`
+    with cross-profile rejection and `testInfo.error?.stack` preservation on failure.
+  - Hardened `scripts/check-api-docs.mjs` (domain-derived `"2 + 3 = 5"` assertion, rejection of
+    `"2 add 3"`, local `#/components/schemas/*` anchor resolution),
+    `scripts/check-screenplay-boundary.mjs` (`src/` + `tests/` provider-import scan, split fixture
+    enforcement), `scripts/check-screenplay-provider.mjs` (all `.github/workflows/*.yml`,
+    installed `node_modules` version `0.3.0`, Playwright container version and `@sha256:` digest
+    parity), and `scripts/generate-api-docs.mjs` (exported `writeApiDocs(outDir)`).
+  - Updated `.github/workflows/ci.yml` to a `[20, 24]` Node matrix (keeping Ruleset `18941252`
+    `verify (Node 20)` satisfied alongside Node 24 LTS), 40-character SHA-pinned Node 24 Actions,
+    digest-pinned `mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294a...`, and branch-scoped
+    concurrency cancellation; pinned Actions, `.nvmrc`, and explicit job timeouts in
+    `.github/workflows/pages.yml`.
+  - Preserved `hand-baked-screenplay-pattern@v0.3.0` and all locked dependencies untouched (`0`
+    lockfile churn; `0` prod / `0` total live audit vulnerabilities).
+  - Reconciled `docs/screenplay-flow-through-the-sut.md`, `SCREENPLAY.md`, `README.md`,
+    `docs/project-structure-and-test-architecture.md`, and `docs/backlog.md` (`v22 -> v23`). Suite
+    grew from 51 to 67 tests (`9` `provider-contract` + `58` remaining `unit-and-api`/`bdd`, `0`
+    skipped).
 - Completed provider-switching Phase 2 (CAL-22..25) after green implementation-head and merged-main
   evidence. The required CI job now runs in the version-matched Playwright 1.61.1 Noble container,
   avoiding the GitHub-hosted runner's degraded Ubuntu package mirror; the redundant host
@@ -56,6 +103,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Hardened runtime domain overflow, API reference derivation, browser UI state machine, and HTTP
+  server edges (`CAL-26`, review findings `R-01`, `R-02`, `R-05`, `R-06` under Decisions `C-1(a)`
+  and `C-3(a)`):
+  - `src/calculatorDomain.ts`: check `Number.isFinite(result)` after arithmetic evaluation and
+    throw `UnsupportedCalculationError(['Calculation result must be a finite number.'])` (HTTP
+    `422 Unprocessable Content`) so overflowing finite inputs such as `1e308 * 10` never return
+    HTTP `200` with `"result": null`.
+  - `src/apidocs/generateApiDocs.ts` and `src/apidocs/renderApiReference.ts`: derive the
+    illustrative response example directly from `calculate({ leftOperand: 2, operator: 'add',
+    rightOperand: 3 })` (`"2 + 3 = 5"`), replacing the fabricated hardcoded `"2 add 3"`.
+  - `public/index.html` and `src/uiController.ts`: add initial `data-state="idle"`, set
+    `data-state="pending"` and `aria-busy="true"` before awaiting `fetch(...)`, clear `aria-busy`
+    on `success`/`error`/`reset`, and guard concurrent or reset submissions with a monotonic
+    submission sequence counter so stale responses never overwrite newer results or resets.
+  - `src/calculatorHttpServer.ts`: attach top-level `.catch(...)` error handling around
+    `routeRequest` (`500` when headers are unsent), catch malformed URL `TypeError` to return
+    HTTP `400 Bad Request`, and resolve static assets relative to `import.meta.url` instead of
+    `process.cwd()`.
 - Single-sourced the release version (CAL-16, Codex review v1 Risk 1): `package-lock.json`'s two
   root version fields and the OpenAPI `info.version` (`src/openApiDocument.ts`) were still `0.1.0`
   while `package.json` declared `0.2.0`. The lockfile was refreshed via npm tooling and the OpenAPI

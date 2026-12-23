@@ -8,7 +8,7 @@ Screenplay-based automation projects.
 
 ## The Big Idea
 
-Screenplay tests describe behavior from the point of view of an actor.
+Screenplay tests describe behaviour from the point of view of an actor.
 
 Instead of asking:
 
@@ -30,14 +30,16 @@ business while still allowing precise technical implementation underneath.
 
 ```mermaid
 flowchart LR
-  Feature["Gherkin feature"] --> Step["Step definition"]
+  Feature["Gherkin feature"] --> Fixture["Profile-specific BDD fixture"]
+  Fixture --> Gateway["screenplayProviderGateway"]
+  Gateway --> Step["Step definition"]
   Step --> Actor["Actor"]
   Actor --> Ability["Ability"]
   Actor --> Task["Task"]
   Task --> Interaction["Interaction"]
   Interaction --> Sut["System Under Test"]
   Sut --> Question["Question"]
-  Question --> Ensure["Ensure + Expectation"]
+  Question --> Ensure["ensure + Expectation"]
   Ensure --> Result["Pass or fail"]
 ```
 
@@ -45,15 +47,23 @@ In this project:
 
 - The SUT is the calculator REST API and browser UI.
 - The actor is named in the Gherkin scenario, such as `Ada`.
-- The abilities are `MakeRequests` for API use and `BrowseTheWeb` for browser use.
-- The tasks are calculator goals, such as `Calculate.usingTheApi(...)`.
-- The interactions perform mechanics, such as sending an HTTP request or filling fields.
-- The questions read outcomes, such as the API result or displayed message.
-- `Ensure.that(...)` checks the question against an expectation.
+- The fixtures (`calculatorRestScenario` and `calculatorBrowserScenario` in
+  `tests/calculatorFixtures.ts`) delegate to `tests/screenplay/screenplayProviderGateway.ts`,
+  which statically selects the `hand-baked-screenplay-pattern` v0.3.0 adapter.
+- The abilities are Calculator's HTTP request ability (`requestAbilityProvider(...)`)
+  for API use, `BrowseTheWeb` for browser use, and `memoryAbilityProvider()` for
+  isolated scenario memory.
+- The tasks are calculator goals, such as `Calculate.usingTheApi(...)` and
+  `Calculate.usingTheBrowser(...)`.
+- The interactions perform mechanics, such as `send(...)` for HTTP calls or
+  filling form fields and clicking Calculate in the browser.
+- The questions read outcomes, such as `TheApiCalculation.result()`,
+  `TheDisplayedCalculation.message()`, and `TheRememberedCalculation`.
+- `ensure(question, expectation)` checks a question against `equals(...)` or `includes(...)`.
 
 ## Step 1: A Scenario Describes Intent
 
-A BDD scenario starts with examples that describe observable behavior:
+A BDD scenario starts with examples that describe observable behaviour:
 
 ```gherkin
 Scenario: Multiply two numbers in the browser
@@ -62,33 +72,48 @@ Scenario: Multiply two numbers in the browser
 ```
 
 The scenario does not mention selectors, HTTP clients, response parsing, or
-Playwright fixtures. That is intentional. Gherkin should express behavior the
+Playwright fixtures. That is intentional. Gherkin should express behaviour the
 team can discuss, not automation mechanics.
 
-## Step 2: The Step Definition Translates Language Into Screenplay
+## Step 2: Profile-Specific Fixtures and Step Definitions Translate Language Into Screenplay
 
-The step definition receives the Gherkin values and creates an actor with the
-right abilities:
+`tests/calculatorFixtures.ts` exposes two profile-specific Playwright fixtures so
+REST scenarios never launch a browser or allocate a `page`:
+
+- `calculatorRestScenario` depends strictly on Playwright's `{ request }` fixture
+  and calls `createCalculatorRestScenario({ description, apiClient: new PlaywrightApiClient(request) })`.
+- `calculatorBrowserScenario` depends strictly on Playwright's `{ page }` fixture
+  and calls `createCalculatorBrowserScenario({ description, page })`.
+
+Inside `tests/calculatorSteps.ts`, each `When` step requests the scenario-scoped
+actor for its profile from the matching fixture:
 
 ```ts
-const actor = actorWhoCanUseTheBrowser(actorName, page);
+// REST step:
+const actor = calculatorRestScenario.actor(actorName, 'rest');
+
+// Browser step:
+const actor = calculatorBrowserScenario.actor(actorName, 'browser');
 ```
 
-For API scenarios, the actor receives:
+In `tests/screenplay/screenplayProviderGateway.ts`, the REST scenario binds:
 
 ```text
-MakeRequests.using(new PlaywrightApiClient(request))
-ManageData.usingAnEmptyStore()
+requestAbilityProvider(apiClient)
+memoryAbilityProvider()
 ```
 
-For UI scenarios, the actor receives:
+The browser scenario binds:
 
 ```text
-BrowseTheWeb.using(page)
-ManageData.usingAnEmptyStore()
+provideCalculatorAbility(BrowseTheWeb.token, () => BrowseTheWeb.using(page))
+memoryAbilityProvider()
 ```
 
-The step definition should stay thin. Its responsibility is translation:
+Each scenario wrapper also guards against profile mixing (requesting `'browser'`
+on a REST scenario or `'rest'` on a browser scenario throws immediately).
+
+The step definition stays thin. Its responsibility is translation:
 
 ```text
 Gherkin phrase -> typed request -> actor performs task
@@ -111,10 +136,10 @@ Calculate.usingTheBrowser({
 The task hides the implementation sequence:
 
 ```text
-remember request
-open calculator
-enter operands and operator
-submit calculation
+remember('lastCalculationRequest', request)
+OpenTheCalculator()
+EnterTheCalculation(request)
+SubmitTheCalculation()
 ```
 
 That gives the test a useful abstraction boundary. If the UI changes, the task
@@ -124,7 +149,7 @@ name can remain stable while the lower-level interactions change.
 
 Interactions are the first layer that knows technical mechanics.
 
-For the browser UI, interactions use Playwright locators:
+For the browser UI, interactions use Playwright locators through `BrowseTheWeb.token`:
 
 ```text
 OpenTheCalculator()
@@ -132,10 +157,11 @@ EnterTheCalculation(request)
 SubmitTheCalculation()
 ```
 
-For the REST API, the project reuses the Screenplay library's HTTP interaction:
+For the REST API, tasks use Calculator's provider-neutral HTTP interaction from
+`tests/screenplay/calculatorScreenplay.ts`:
 
-```text
-Send.a({ method: 'POST', url: '/api/calculations', body: request })
+```ts
+send({ method: 'POST', url: '/api/calculations', body: request })
 ```
 
 This keeps mechanics isolated. A task says what the actor is trying to do; an
@@ -146,11 +172,11 @@ interaction says how the actor physically does it.
 The SUT may respond through different interfaces:
 
 - REST response body and status code.
-- Browser DOM text.
+- Browser DOM text and settled `data-state` attribute (`idle`, `pending`, `success`, `error`).
 - Future examples could include files, database records, queues, or emails.
 
 Screenplay does not require the assertion layer to know where that response came
-from. It uses questions to read the state through the actor's abilities.
+from. It uses questions to read state through the actor's abilities.
 
 ## Step 6: Questions Read Outcomes
 
@@ -160,6 +186,8 @@ Questions describe what the actor wants to know:
 TheApiCalculation.result()
 TheApiCalculation.errorDetails()
 TheDisplayedCalculation.message()
+TheRememberedCalculation.result()
+TheRememberedCalculation.expression()
 ```
 
 The important point is that questions are named from the perspective of the
@@ -169,61 +197,69 @@ test's intent. They are not named after implementation details such as
 This keeps assertions readable:
 
 ```ts
-Ensure.that(TheDisplayedCalculation.message(), equals('8 * 6 = 48'))
+ensure(TheDisplayedCalculation.message(), equals('8 * 6 = 48'))
 ```
 
 ## Step 7: Expectations Decide Pass Or Fail
 
-`Ensure.that(...)` resolves the question and compares it with an expectation:
+`ensure(...)` resolves the question and compares it with an expectation from
+`tests/screenplay/calculatorScreenplay.ts`:
 
 ```text
 equals(48)
-includes("Division by zero is undefined.")
+includes('Division by zero is undefined.')
 ```
 
-If the expectation is not met, the Screenplay implementation throws an assertion
-error and the Playwright test fails.
+If the expectation is not met, `ensure(...)` throws `CalculatorAssertionError`,
+the Playwright test fails, and `calculatorFixtures.ts` passes the failure (with
+its original stack trace preserved) into `scenario.finish(...)`.
 
 ## The Same Flow Works For API And UI
 
-The API scenario follows the same shape:
+The API scenario follows this shape (without allocating Chromium):
 
 ```mermaid
 sequenceDiagram
   participant Scenario as Gherkin Scenario
+  participant Fixture as calculatorRestScenario
   participant Step as Step Definition
   participant Actor as Actor
-  participant ApiAbility as MakeRequests Ability
+  participant Requests as Calculator Request Ability
   participant Sut as Calculator REST API
   participant Question as API Question
 
+  Scenario->>Fixture: allocate REST scenario ({ request })
   Scenario->>Step: Ada calculates 7 plus 5 using the REST API
+  Step->>Fixture: actor("Ada", "rest")
   Step->>Actor: attemptsTo(Calculate.usingTheApi(...))
-  Actor->>ApiAbility: Send POST /api/calculations
-  ApiAbility->>Sut: HTTP request
-  Sut-->>ApiAbility: HTTP response
-  Step->>Actor: attemptsTo(Ensure.that(TheApiCalculation.result(), equals(12)))
+  Actor->>Requests: send POST /api/calculations
+  Requests->>Sut: HTTP request
+  Sut-->>Requests: HTTP response
+  Step->>Actor: attemptsTo(ensure(TheApiCalculation.result(), equals(12)))
   Actor->>Question: answer result question
   Question-->>Actor: 12
 ```
 
-The UI scenario also follows the same shape:
+The UI scenario follows the same Screenplay grammar over Playwright's browser `page`:
 
 ```mermaid
 sequenceDiagram
   participant Scenario as Gherkin Scenario
+  participant Fixture as calculatorBrowserScenario
   participant Step as Step Definition
   participant Actor as Actor
   participant Browser as BrowseTheWeb Ability
   participant Sut as Calculator Browser UI
   participant Question as UI Question
 
+  Scenario->>Fixture: allocate browser scenario ({ page })
   Scenario->>Step: Ada calculates 8 times 6 using the browser interface
+  Step->>Fixture: actor("Ada", "browser")
   Step->>Actor: attemptsTo(Calculate.usingTheBrowser(...))
   Actor->>Browser: open page, fill fields, submit
   Browser->>Sut: user-like browser actions
-  Sut-->>Browser: rendered result
-  Step->>Actor: attemptsTo(Ensure.that(TheDisplayedCalculation.message(), equals(...)))
+  Sut-->>Browser: settled data-state and rendered result
+  Step->>Actor: attemptsTo(ensure(TheDisplayedCalculation.message(), equals(...)))
   Actor->>Question: answer displayed message question
   Question-->>Actor: 8 * 6 = 48
 ```
@@ -236,15 +272,17 @@ Screenplay supports SOLID test automation:
 
 - Single responsibility: abilities, interactions, tasks, and questions each have one role.
 - Open/closed: add new tasks or questions without rewriting every scenario.
-- Dependency inversion: tests depend on abilities and contracts, not raw framework details everywhere.
+- Dependency inversion: domain tasks, questions, and steps depend on Calculator's
+  structural seam (`tests/screenplay/calculatorScreenplay.ts`), not on concrete
+  provider classes or raw Playwright calls everywhere.
 
 It also supports a healthy test pyramid:
 
-- Unit tests prove calculator rules directly.
-- API tests prove the REST boundary.
+- Unit and contract-script tests prove calculator rules, port parsing, and guard scripts directly.
+- API and controller tests prove the REST boundary, HTTP lifecycle edges, and UI state machine.
 - BDD Screenplay tests prove business-readable examples through API and UI workflows.
 
-The result is a test suite that teaches both application behavior and automation
+The result is a test suite that teaches both application behaviour and automation
 architecture.
 
 ## Common Smells
@@ -254,8 +292,9 @@ Watch for these as a Screenplay project grows:
 - Step definitions full of selectors or HTTP response parsing.
 - Tasks named after implementation mechanics instead of user intent.
 - Questions named after DOM structure instead of observable outcomes.
-- Actors with too many unrelated abilities.
+- Actors or BDD fixtures pulling in unused browser resources for pure API tests.
 - BDD scenarios duplicating every unit or API test case through the browser.
 
 When those appear, move mechanics downward into interactions or abilities, move
-intent upward into tasks, and keep Gherkin focused on examples worth discussing.
+intent upward into tasks, split fixtures by profile, and keep Gherkin focused on
+examples worth discussing.

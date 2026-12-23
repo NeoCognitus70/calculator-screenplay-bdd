@@ -10,8 +10,9 @@ unit checks to Screenplay-backed Gherkin scenarios.
 
 ## Development Workflow
 
-Calculator is closed. Backlog v21 and the terminal handover agree. Preserve the pinned v0.3.0
-provider. Runtime switching and later phases need a new owner decision.
+Calculator is closed and resting. Backlog v23 (reconciled after the owner-approved `CAL-26` /
+`XPS-01` Tranche 3 narrow maintenance cycle) records zero outstanding work and preserves the pinned
+v0.3.0 provider. Runtime switching and later provider phases require a new owner decision.
 
   - **What is authoritative now?** Read the [backlog](docs/backlog.md),
     [plan index](docs/implementation-plans/_index.md) and [local decisions](#local-decisions-and-checks).
@@ -48,14 +49,19 @@ See the [workflow decision](docs/implementation-plans/2026-12-10_lifecycle-p7-b3
 Read the [provider decisions](docs/adr/README.md) in order, especially the [release
 pin](docs/adr/0002-consume-screenplay-provider-via-pinned-release.md) and [bounded
 proof](docs/adr/0003-bound-provider-portability-proof.md). Use the
-[architecture](docs/project-structure-and-test-architecture.md) and [closure
-log](docs/implementation-logs/2026-08-19_cal-22-25-provider-switching-closeout.md) for
-context.
+[architecture](docs/project-structure-and-test-architecture.md),
+[dependency audit policy](docs/dependency-audit-policy.md),
+[Phase 2 closure log](docs/implementation-logs/2026-08-19_cal-22-25-provider-switching-closeout.md),
+and [`CAL-26` remediation log](docs/implementation-logs/2026-12-23_cal-26-xps-01-tranche-3-remediation.md)
+for context.
 
-Use Node 20 and the locked Playwright browsers. Run `npm ci`, `npm run verify` and `npm run
-docs:api`. Check the immutable provider, import boundary, types, build and API reference.
-Expect nine dual-provider checks and 42 remaining tests. Verify the [Pages
-build](.github/workflows/pages.yml), deployed commit and live API links on main.
+Use Node 24 LTS (`.nvmrc`) or Node 20 (`"engines": { "node": ">=20" }`) and the locked Playwright
+browsers. Run `npm ci`, `npm run audit:ci`, `npm run verify`, and `npm run docs:api`. Check the
+immutable provider, import/fixture boundary, types, build, and API reference. Expect 9 dual-provider
+checks (`provider-contract`) and 58 remaining tests (54 `unit-and-api` + 4 `bdd`, 67 total). CI runs
+a `[20, 24]` matrix (keeping active Ruleset `18941252` check `verify (Node 20)` satisfied alongside
+Node 24 LTS), and `.github/workflows/dependency-audit.yml` audits `package-lock.json` weekly. Verify
+the [Pages build](.github/workflows/pages.yml), deployed commit, and live API links on `main`.
 
 ## What This Demonstrates
 
@@ -78,32 +84,46 @@ public/
   styles.css              Restrained responsive UI styling.
 
 src/
+  apidocs/                Deterministic static API reference renderer and typed seam.
   calculatorContracts.ts  Shared REST request/response types.
-  calculatorDomain.ts     Pure calculator rules and validation.
-  calculatorHttpServer.ts HTTP adapter and static asset serving.
+  calculatorDomain.ts     Pure calculator rules, validation, and finite-result guard.
+  calculatorHttpServer.ts HTTP adapter, URL/error guards, and static asset serving.
   environment.ts          Typed process environment model.
   openApiDocument.ts      Hand-written OpenAPI document.
+  parsePort.ts            Strict full-string TCP port parser shared by server and Playwright config.
   startServer.ts          Application entry point.
-  uiController.ts         Browser-side TypeScript controller.
+  uiController.ts         Browser-side controller (`idle`/`pending`/`success`/`error` state machine).
 
 features/
   calculator-api.feature  BDD examples for the REST API.
   calculator-ui.feature   BDD examples for the browser workflow.
 
+scripts/
+  check-api-docs.mjs            Drift, domain-example, schema-anchor and self-containment gate.
+  check-dependency-audit.mjs    Fail-closed lockfile audit validator (`npm run audit:ci`).
+  check-screenplay-boundary.mjs Import, gateway and split REST/browser fixture boundary guard.
+  check-screenplay-provider.mjs Immutable v0.3.0 provider pin and CI container digest guard.
+  generate-api-docs.mjs         Writes `docs-site/index.html` and `docs-site/openapi.json`.
+
 tests/
-  api.spec.ts             REST integration tests.
-  domain.spec.ts          Unit tests over the pure calculator domain.
-  uiController.spec.ts    Browser-backed controller test (network-failure error state).
-  calculatorFixtures.ts   Scenario-scoped BDD provider lifecycle.
-  calculator*.ts          Screenplay tasks, interactions, questions, and steps.
+  api.spec.ts                  REST integration, overflow 422, contract-drift and API-doc checks.
+  contractScripts.spec.ts      Fail-closed negative controls for all five scripts and workflows.
+  domain.spec.ts               Unit tests over pure calculator rules and overflow guards.
+  parsePort.spec.ts            Table-driven strict port parser tests.
+  serverLifecycle.spec.ts      Server bind/close, malformed-URL 400 and cwd-independent asset tests.
+  uiController.spec.ts         Browser controller tests (fetch errors, blank/zero/decimal input,
+                               idle/pending/aria-busy/reset state machine and stale-response guard).
+  calculatorFixtures.ts        Split REST (`{ request }`) and browser (`{ page }`) BDD fixtures.
+  calculator*.ts               Screenplay tasks, interactions, questions, and steps.
   calculatorProvider*.spec.ts  Dual-provider conformance and bounded REST proof.
-  screenplay*.ts          Playwright-to-Screenplay abilities/adapters.
-  screenplay/             Calculator seam, provider gateway, and two provider adapters.
+  screenplay*.ts               Playwright-to-Screenplay abilities/adapters.
+  screenplay/                  Calculator seam, provider gateway, and two provider adapters.
 ```
 
 ## Prerequisites
 
-- Node.js 20 or newer (the same supported floor as the provider and CI).
+- Node.js 20 or newer (`"engines": { "node": ">=20" }`); `.nvmrc` pins active Node `24` LTS, and
+  CI verifies both Node `20` and Node `24`.
 
 The provider is pinned to the immutable public v0.3.0 release artefact, as recorded in
 [ADR 0002](./docs/adr/0002-consume-screenplay-provider-via-pinned-release.md):
@@ -190,6 +210,7 @@ publishes it on pushes to `main` after the build and that check pass; the drift 
 ```bash
 npm run check:screenplay-provider
 npm run check:screenplay-boundary
+npm run audit:ci
 npm run typecheck
 npm run build
 npm run test:unit
@@ -197,6 +218,11 @@ npm run test:bdd
 npm run test:provider-contract
 npm run verify
 ```
+
+`npm run audit:ci` validates lockfile-only production (`--omit=dev`, zero vulnerabilities) and full
+(`0` high/critical) npm audit reports fail-closed; see
+[docs/dependency-audit-policy.md](./docs/dependency-audit-policy.md) and the weekly
+[Dependency audit workflow](./.github/workflows/dependency-audit.yml).
 
 `npm run test:bdd` generates Playwright tests from the Gherkin files under
 `features/.features-gen/`. Generated files are ignored because the source of
@@ -209,8 +235,10 @@ specs isolated in the named `provider-contract` Playwright project; the alternat
 selected by the BDD fixture or browser lane.
 
 `npm run test:provider-contract` runs its 9 checks. `npm run verify` runs that profile once, then the
-remaining 42 unit/API/BDD tests; `npm test` deliberately selects only those remaining projects so
-the provider proof is not duplicated. The required Node 20 CI job uses the same verify command.
+remaining 58 unit/API/BDD tests (54 `unit-and-api` + 4 `bdd`, 67 checks total); `npm test`
+deliberately selects only those remaining projects so the provider proof is not duplicated. The CI
+`[20, 24]` matrix runs the same `npm run verify` command under both Node 20 (required by Ruleset
+`18941252`) and Node 24 LTS.
 
 The executable scope lives in `tests/screenplay/providerContractProfile.ts`: exactly two providers,
 the accepted-multiplication and rejected-division-by-zero REST cases, their required semantics, and
@@ -219,11 +247,13 @@ for the decision and limits. This is not runtime hot-switching: native provider 
 mixed, the alternate never enters browser/BDD, and report bytes, timestamps, screenshots and
 feature parity are explicit non-goals.
 
-Playwright is configured with `screenshot: 'on'`, so browser-backed tests record
-screenshots even when they pass. That is intentional for this small pedagogical
-project: the screenshots make it easier to inspect what the Screenplay actor saw,
-connect Gherkin scenarios to visible UI behavior, and discuss test evidence with
-people learning the pattern.
+Playwright is configured with `screenshot: 'on'`, so browser-backed tests (`uiController.spec.ts`
+and `features/calculator-ui.feature`) record screenshots even when they pass. Because
+`features/calculator-api.feature` uses the dedicated `calculatorRestScenario` (`{ request }`)
+fixture, pure REST BDD scenarios never launch Chromium or emit blank screenshots. Always-on browser
+screenshots are intentional for this small pedagogical project: they make it easier to inspect what
+the Screenplay actor saw, connect Gherkin scenarios to visible UI behaviour, and discuss test
+evidence with people learning the pattern.
 
 For a larger test project, change this setting to `only-on-failure` or remove it.
 Always-on screenshots increase storage use, slow report handling, and can make
