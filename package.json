@@ -21,6 +21,7 @@
     "test:provider-contract": "node --max-old-space-size=4096 ./node_modules/@playwright/test/cli.js test --project=provider-contract --workers=1",
     "docs:api": "npm run build && node scripts/generate-api-docs.mjs",
     "check:api-docs": "npm run build && node scripts/check-api-docs.mjs",
+    "audit:ci": "node scripts/check-dependency-audit.mjs --run",
     "verify": "npm run check:screenplay-provider && npm run check:screenplay-boundary && npm run typecheck && npm run build && node scripts/check-api-docs.mjs && npm run test:provider-contract && npm test"
   },
   "dependencies": {

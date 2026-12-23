@@ -15,3 +15,5 @@ coverage/
 
 # Generated static API reference (CAL-21) — produced in CI for Pages, never committed
 docs-site/
+# Generated dependency-audit evidence (CAL-26 / XPS-01 D6)
+.results/
