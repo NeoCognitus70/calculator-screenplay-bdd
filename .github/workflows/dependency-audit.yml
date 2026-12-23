@@ -1,0 +1,78 @@
+# Weekly scheduled and PR-triggered lockfile dependency audit (CAL-26 / XPS-01 D6).
+# Audits package-lock.json offline (--package-lock-only) so lifecycle scripts never
+# execute during scanning, validates both production (--omit=dev) and full JSON
+# reports fail-closed, publishes a Markdown summary, and retains evidence for 7 days.
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/dependency-audit.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.nvmrc'
+      - 'docs/dependency-audit-policy.md'
+      - 'scripts/check-dependency-audit.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  npm_config_cache: /tmp/npm-cache
+
+jobs:
+  audit:
+    name: Lockfile dependency audit (prod 0, full high/critical 0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js from .nvmrc
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Capture production and full lockfile audit reports
+        shell: bash
+        run: |
+          mkdir -p .results/audit
+          npm audit --package-lock-only --omit=dev --ignore-scripts --json > .results/audit/npm-audit-prod.json || true
+          npm audit --package-lock-only --ignore-scripts --json > .results/audit/npm-audit-full.json || true
+
+      - name: Validate audit reports fail-closed
+        run: >
+          node scripts/check-dependency-audit.mjs
+          --prod-report .results/audit/npm-audit-prod.json
+          --full-report .results/audit/npm-audit-full.json
+          --summary .results/audit/summary.md
+
+      - name: Publish audit summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f .results/audit/summary.md ]; then
+            cat .results/audit/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Dependency audit did not produce a summary report. Inspect the failed step; dependency posture is unknown.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Retain dependency audit evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .results/audit/
+          if-no-files-found: error
+          retention-days: 7

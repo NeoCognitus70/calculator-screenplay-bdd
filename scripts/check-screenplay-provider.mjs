@@ -140,6 +140,10 @@ export function checkScreenplayProvider(repoRoot) {
         imageMatch[1] === lockedPlaywrightVersion,
         `.github/workflows/ci.yml Playwright container version (${imageMatch[1]}) must match locked @playwright/test (${lockedPlaywrightVersion})`,
       );
+      check(
+        Boolean(imageMatch[2]),
+        '.github/workflows/ci.yml Playwright container image must be pinned to a 64-character @sha256: digest',
+      );
     }
   }
 

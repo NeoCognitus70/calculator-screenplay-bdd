@@ -11,6 +11,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -458,6 +459,21 @@ test.describe('scripts/check-screenplay-provider.mjs subprocess negative control
       expect(proc.status).toBe(1);
       expect(proc.stderr).toContain('Playwright container version (1.60.0)');
     });
+
+    // 6. Playwright container image missing @sha256: digest pin
+    withTempDir('cal-provider-digest-', (dir) => {
+      createTempRepoCopy(dir, { includeNodeModulesProvider: true });
+      const ciPath = resolve(dir, '.github/workflows/ci.yml');
+      writeFileSync(
+        ciPath,
+        readFileSync(ciPath, 'utf8').replace(/@sha256:[a-f0-9]{64}/, ''),
+        'utf8',
+      );
+
+      const proc = runNodeScript('scripts/check-screenplay-provider.mjs', [dir]);
+      expect(proc.status).toBe(1);
+      expect(proc.stderr).toContain('@sha256: digest');
+    });
   });
 });
 
@@ -565,7 +581,19 @@ test.describe('scripts/check-dependency-audit.mjs & workflow governance controls
     });
   });
 
-  test('workflow governance validator rejects floating action tags, missing persist-credentials, missing timeouts and write permissions on dependency-audit.yml', () => {
+  test('workflow governance validator passes all live repository workflows and rejects bad workflows', () => {
+    const workflowsDir = resolve(repoRoot, '.github/workflows');
+    const workflowFiles = readdirSync(workflowsDir)
+      .filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
+      .sort();
+
+    expect(workflowFiles).toEqual(['ci.yml', 'dependency-audit.yml', 'pages.yml']);
+
+    for (const filename of workflowFiles) {
+      const content = readFileSync(resolve(workflowsDir, filename), 'utf8');
+      expect(validateWorkflowGovernance(filename, content)).toEqual([]);
+    }
+
     const badWorkflow = [
       'name: Dependency audit',
       'permissions:',
