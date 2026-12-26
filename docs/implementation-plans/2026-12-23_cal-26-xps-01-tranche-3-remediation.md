@@ -1,15 +1,15 @@
 ---
 version: 1
 created: 2026-12-23T10:58Z
-updated: 2026-12-23T14:10Z
+updated: 2026-12-26T15:30Z
 project: calculator-screenplay-bdd
 type: implementation-plan
 item: CAL-26
-status: approved
+status: implemented
 approved: "2026-12-23"
 approved-by: Gary Brooks
 merge-authority: owner
-delivered: pending
+delivered: "2026-12-26"
 language: en-GB
 ---
 
@@ -300,4 +300,4 @@ the owner alongside approval of `CAL-26 v1`:
 
 ## Outcome
 
-Approved on `2026-12-23`; implementation proceeding on branch `maint/cal-26-xps-01-tranche-3-remediation` after this approval commit.
+Implemented, merged on owner authority in [PR 47](https://github.com/NeoCognitus70/calculator-screenplay-bdd/pull/47) at `main@a982cc4` (`2026-12-26`), and verified green on exact-head `main` (`CI` run [`51967223345`](https://github.com/NeoCognitus70/calculator-screenplay-bdd/actions/runs/51967223345) PASS, `Pages` run [`51967223437`](https://github.com/NeoCognitus70/calculator-screenplay-bdd/actions/runs/51967223437) PASS; live API reference HTTP `200`, `8,063` B at <https://neocognitus70.github.io/calculator-screenplay-bdd/>). Returned to closed/resting posture with `0` open items and `0/0` audit.
