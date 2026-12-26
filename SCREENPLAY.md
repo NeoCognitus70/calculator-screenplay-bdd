@@ -25,15 +25,15 @@ BDD readability.
 
 ```text
 Gherkin scenario
-  -> calculatorFixtures.ts (one scenario lifecycle)
+  -> calculatorFixtures.ts (split REST { request } or browser { page } lifecycle)
     -> screenplayProviderGateway.ts (static hand-baked selection)
       -> handBakedScreenplayProvider.ts (native Stage/Actor adapter)
         -> calculatorSteps.ts (requests one REST or browser Actor)
       -> Calculate task
         -> API: send(...) through the Calculator HTTP ability
         -> UI: OpenTheCalculator + EnterTheCalculation + SubmitTheCalculation
-      -> Ensure.that(...)
-        -> TheApiCalculation or TheDisplayedCalculation question
+      -> ensure(...)
+        -> TheApiCalculation, TheDisplayedCalculation, or TheRememberedCalculation question
 
 Dedicated CAL-24 proof (ordinary Playwright specs)
   -> exported provider conformance cases -> hand-baked adapter + Promise-native adapter
@@ -104,10 +104,14 @@ Broader arithmetic coverage remains in `tests/domain.spec.ts` and
 `tests/api.spec.ts`. This is risk-based testing: use lower-cost layers for broad
 coverage, and reserve browser BDD scenarios for product workflows.
 
-The `calculatorScenario` Playwright fixture creates exactly one provider lifecycle per generated
-scenario. The first When step requests either the `rest` or `browser` profile from that scenario;
-the gateway locks the lifecycle to that profile so native objects cannot be mixed. Provider choice
-is a static composition decision — there is no environment or scenario-level hot switch.
+`tests/calculatorFixtures.ts` exposes two profile-specific Playwright fixtures so each generated
+scenario creates exactly one provider lifecycle with only the Playwright resource it needs:
+`calculatorRestScenario` depends strictly on `{ request }` (never launching Chromium or capturing
+blank screenshots), and `calculatorBrowserScenario` depends strictly on `{ page }`. The gateway's
+`createCalculatorRestScenario` and `createCalculatorBrowserScenario` helpers lock each scenario to
+its single profile and reject cross-profile actor requests, preserving `testInfo.error?.stack` on
+failure. Provider choice remains a static composition decision: there is no environment or
+scenario-level hot switch.
 
 ## Bounded Provider Proof
 
@@ -127,7 +131,7 @@ error propagation. This proof is REST-only; the browser and generated BDD suite 
 Run the bounded proof directly with `npm run test:provider-contract`. Its executable source of
 scope is `providerContractProfile.ts`, which locks two provider IDs, two REST case IDs, expected
 request/result semantics and protected domain descriptions. `npm run verify` runs those 9 checks
-once, then the separately selected 42-test remainder.
+once, then the separately selected 58-test remainder (54 `unit-and-api` + 4 `bdd`, 67 total).
 
 This is intentionally not a provider switch. There is no environment toggle or registry, native
 objects never cross provider boundaries, and no report/timestamp/screenshot parity is claimed.
@@ -136,7 +140,8 @@ ADR 0003 records these limits and the trigger for any future widening.
 ## File Responsibilities
 
 - `tests/calculatorSteps.ts`: translates Gherkin phrases into Screenplay actions.
-- `tests/calculatorFixtures.ts`: owns scenario creation and completion for the BDD runner.
+- `tests/calculatorFixtures.ts`: owns split REST (`calculatorRestScenario`) and browser
+  (`calculatorBrowserScenario`) scenario creation and completion for the BDD runner.
 - `tests/calculatorTasks.ts`: captures calculator business activities.
 - `tests/calculatorInteractions.ts`: performs browser mechanics.
 - `tests/calculatorQuestions.ts`: reads API and UI outcomes.

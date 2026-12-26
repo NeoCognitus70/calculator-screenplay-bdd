@@ -6,10 +6,22 @@
  * renderer's `OpenApiDocument` shape. Both the generator and the drift-check
  * script consume this from built `dist/`, so they cannot diverge.
  */
+import type { CalculationRequest } from '../calculatorContracts.js';
+import { calculate } from '../calculatorDomain.js';
 import { openApiDocument } from '../openApiDocument.js';
-import { OPENAPI_JSON_FILENAME, renderApiReference } from './renderApiReference.js';
+import {
+  OPENAPI_JSON_FILENAME,
+  renderApiReference,
+  type IllustrativeCalculationExample,
+} from './renderApiReference.js';
 
 export { OPENAPI_JSON_FILENAME };
+
+export const ILLUSTRATIVE_CALCULATION_REQUEST: CalculationRequest = {
+  leftOperand: 2,
+  operator: 'add',
+  rightOperand: 3,
+};
 
 export interface ApiDocsArtefacts {
   /** The self-contained HTML reference page. */
@@ -23,8 +35,13 @@ export interface ApiDocsArtefacts {
  * same source always yields the same bytes.
  */
 export function buildApiDocsArtefacts(): ApiDocsArtefacts {
+  const example: IllustrativeCalculationExample = {
+    request: ILLUSTRATIVE_CALCULATION_REQUEST,
+    response: calculate(ILLUSTRATIVE_CALCULATION_REQUEST),
+  };
+
   return {
-    indexHtml: renderApiReference(openApiDocument),
+    indexHtml: renderApiReference(openApiDocument, example),
     openapiJson: `${JSON.stringify(openApiDocument, null, 2)}\n`,
   };
 }

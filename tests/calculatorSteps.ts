@@ -32,13 +32,13 @@ When(
   /^(.+) calculates (-?\d+(?:\.\d+)?) (plus|minus|times|divided by) (-?\d+(?:\.\d+)?) using the REST API$/,
   async function (
     this: CalculatorScenarioWorld,
-    { calculatorScenario },
+    { calculatorRestScenario },
     actorName: string,
     leftOperand: string,
     operatorPhrase: string,
     rightOperand: string,
   ) {
-    const actor = calculatorScenario.actor(actorName, 'rest');
+    const actor = calculatorRestScenario.actor(actorName, 'rest');
     this.actor = actor;
 
     await actor.attemptsTo(
@@ -77,13 +77,13 @@ When(
   /^(.+) calculates (-?\d+(?:\.\d+)?) (plus|minus|times|divided by) (-?\d+(?:\.\d+)?) using the browser interface$/,
   async function (
     this: CalculatorScenarioWorld,
-    { calculatorScenario },
+    { calculatorBrowserScenario },
     actorName: string,
     leftOperand: string,
     operatorPhrase: string,
     rightOperand: string,
   ) {
-    const actor = calculatorScenario.actor(actorName, 'browser');
+    const actor = calculatorBrowserScenario.actor(actorName, 'browser');
     this.actor = actor;
 
     await actor.attemptsTo(

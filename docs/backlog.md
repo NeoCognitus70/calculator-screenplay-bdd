@@ -7,7 +7,21 @@
 
 # Calculator Screenplay BDD — Backlog
 
-**Version:** 22 — one unauthorised candidate, CAL-C1, recorded under Potential Next Steps from the portfolio verdict-script survey (P-15) on 2026-12-13; still closed and resting, zero outstanding.
+**Version:** 23 — **PROJECT CLOSED / RESTING AFTER CAL-26** (2026-12-23): briefly reopened under
+owner-approved child plan
+[`CAL-26 v1`](./implementation-plans/2026-12-23_cal-26-xps-01-tranche-3-remediation.md) (`XPS-01`
+Tranche 3; approved 2026-12-23 by Gary Brooks with `C-1(a)` through `C-5(a)`) to resolve every
+verified actionable finding from the Antigravity Gemini 4 v1 code review (PR #46, `R-01` to `R-08`
+plus bounded `R-06`/`R-09`), promote and close `CAL-C1` (recorded in PR #45), reconcile post-PR
+#42 history (PRs #43, #44, #45, #46), and add the portfolio-standard weekly scheduled dependency
+audit (`XPS-01` D6). Local `npm run verify` passes `67/67` (`9` `provider-contract` + `58`
+remaining `unit-and-api`/`bdd`, `0` skipped, `0` REST BDD screenshots) and `npm run audit:ci`
+passes with `0` prod / `0` total vulnerabilities while preserving immutable
+`hand-baked-screenplay-pattern@v0.3.0` (`0` lockfile churn) and Ruleset `18941252`
+`verify (Node 20)` compatibility via the `[20, 24]` CI matrix. Returned to **Closed / Resting**
+with zero outstanding items and zero unauthorised candidates; owner retains sole merge authority.
+
+**Version:** 22 — one unauthorised candidate, CAL-C1, recorded under Potential Next Steps from the portfolio verdict-script survey (P-15) on 2026-12-13 (PR #45, `ddee056`); followed by the merged Antigravity Gemini 4 v1 code review (PR #46, `9ceb457`). Both preceded `CAL-26`.
 **Version 21** — **PROJECT CLOSED / RESTING** (2026-08-19): the authoritative backlog has zero
 outstanding work after Provider-switching Phase 2. The final verification sweep found `main` clean
 at `d043a35` and passed `npm run verify` (9 provider-contract checks + 42 remaining tests) plus a
@@ -72,10 +86,20 @@ merged by PR [#22](https://github.com/NeoCognitus70/calculator-screenplay-bdd/pu
 (governance) plus **CAL-16..20** (review Risks 1–5) are all Resolved 2026-07-27 and moved under
 **Resolved Risks** — **zero outstanding**. v12 opened the cycle and settled the two policy decisions
 (see "Decisions" below). Risk 6 (Info) was not promoted.
-**Last Updated:** 2026-08-19
-**Based on:** `main` at `d043a35730`, provider v0.3.0 at `58aa19261a`, the completed provider
-backlog `HBSP-28..33`, and the status-updated portfolio assessment
-[`hand-baked-screenplay-pattern-provider-switching-viability.md`](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/project-specs/potential-project-outlines/hand-baked-screenplay-pattern-provider-switching-viability.md).
+**Last Updated:** 2026-12-23
+**Based on:** `main` at `9ceb45741f` (including PR #43 `62ae2f5` `LIFECYCLE-P7-B3`, PR #44
+`b15c03f` workflow delivery record, PR #45 `ddee056` `CAL-C1` candidate, and PR #46 `9ceb457`
+Antigravity Gemini 4 v1 review), immutable provider `hand-baked-screenplay-pattern` `v0.3.0`
+(`ac5bd1f6d9bddf95c9a42f99f05f093c7875b1835ecd3ae0d5ca2385e810c36d`), and owner-approved child plan
+[`CAL-26 v1`](./implementation-plans/2026-12-23_cal-26-xps-01-tranche-3-remediation.md) under
+portfolio umbrella programme `XPS-01 v1`.
+
+**`CAL-26` Tranche 3 remediation decisions (owner-approved 2026-12-23 by Gary Brooks):**
+- `C-1(a)`: Non-finite arithmetic overflow throws `UnsupportedCalculationError` (HTTP `422 Unprocessable Content`).
+- `C-2(a)`: `.nvmrc` pinned to Node `24`; `pages.yml` and `dependency-audit.yml` use `.nvmrc`; `ci.yml` runs a `[20, 24]` matrix (`verify (Node ${{ matrix.node }})`) keeping active Ruleset `18941252` (`verify (Node 20)`) satisfied alongside Node 24 LTS.
+- `C-3(a)`: Include surgical `calculatorHttpServer.ts` edge hardening (`routeRequest` `.catch(...)`, malformed URL `400`, `import.meta.url`-relative asset resolution) and `testInfo.error?.stack` preservation in `calculatorFixtures.ts`; leave `/health` OpenAPI schema, `405` routing, and `providerContractProfile.ts` protected strings untouched.
+- `C-4(a)`: Keep `package.json` dependencies and `package-lock.json` locked versions completely unchanged (`0` live advisories; `hand-baked-screenplay-pattern@v0.3.0` preserved per ADR 0002).
+- `C-5(a)`: Keep `"0.2.0"` across `package.json`, `package-lock.json`, and `src/openApiDocument.ts`; record `CAL-21`, PRs #43–#46, and `CAL-26` under `CHANGELOG.md` `[Unreleased]` while returning to closed/resting posture.
 
 **Provider-switching Phase 2 decisions (owner-authorised 2026-08-18):**
 - Provider selection is static at the build/profile composition boundary; no scenario-level or
@@ -125,6 +149,56 @@ _No outstanding risks._
 ### Resolved Risks
 
 Resolved risks are kept here as a record that the gap existed — do not delete them.
+
+#### Item CAL-26: XPS-01 Tranche 3 narrow post-closure remediation, contract correctness, fail-closed gates and CI hardening (incorporating `CAL-C1`) — Score: 15 — ✅ Resolved 2026-12-23
+
+**Priority Score:** Security Impact (5) + Breakage Probability (6) + Maintenance Burden (4) =
+**15 points (MEDIUM)**
+
+**Origin:** Portfolio umbrella programme `XPS-01 v1` (Decisions D1, D2, D6), Antigravity Gemini 4
+v1 code review (`.review/CODE_REVIEW_Antigravity_Gemini_4_v1_20261213T1446Z/`, PR #46, findings
+`R-01` through `R-09`), and P-15 verdict-script candidate `CAL-C1` (PR #45). Authorised by owner
+`Gary Brooks` on `2026-12-23` under
+[`docs/implementation-plans/2026-12-23_cal-26-xps-01-tranche-3-remediation.md`](./implementation-plans/2026-12-23_cal-26-xps-01-tranche-3-remediation.md)
+with decisions `C-1(a)` through `C-5(a)`.
+
+**Resolution:** Delivered as one consolidated, commit-scoped maintenance PR on branch
+`maint/cal-26-xps-01-tranche-3-remediation` (owner retains sole merge authority):
+- [x] **Workstream A (`XPS-01` D6, `R-08`):** Added `.nvmrc` (`24`), `docs/dependency-audit-policy.md`,
+      `scripts/check-dependency-audit.mjs` (`npm run audit:ci`), and weekly scheduled
+      `.github/workflows/dependency-audit.yml`; updated `.github/workflows/ci.yml` (`[20, 24]`
+      matrix preserving Ruleset `18941252` `verify (Node 20)`, SHA-pinned Node 24 Actions,
+      digest-pinned `mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294a...`) and
+      `.github/workflows/pages.yml` (`.nvmrc`, SHA-pinned Actions, job timeouts). Preserved
+      immutable `hand-baked-screenplay-pattern@v0.3.0` and `0` lockfile churn (`0/0` live audit).
+- [x] **Workstream B (`R-01`, `R-02`, `R-05`, `R-06`):** Guarded non-finite arithmetic overflow
+      in `src/calculatorDomain.ts` (`UnsupportedCalculationError` -> HTTP `422`); derived the static
+      API reference example from `calculate({ leftOperand: 2, operator: 'add', rightOperand: 3 })`
+      (`"2 + 3 = 5"`, removing `"2 add 3"`); added `data-state="idle"`/`"pending"`, `aria-busy`,
+      reset cleanup, and monotonic sequence guard in `public/index.html` and `src/uiController.ts`;
+      hardened `src/calculatorHttpServer.ts` (`routeRequest` `.catch(...)` `500`, malformed URL
+      `400`, `import.meta.url`-relative asset resolution). Verified red-before-green (`8` failing
+      pre-fix regression tests -> `46/46` `unit-and-api` passing).
+- [x] **Workstream C (`R-03`, `CAL-C1`/`R-07`, `R-08`, `R-09`):** Split `calculatorScenario` into
+      `calculatorRestScenario` (`{ request }`, zero Chromium launch and `0` REST PNG screenshots)
+      and `calculatorBrowserScenario` (`{ page }`), preserving `testInfo.error?.stack` on failure;
+      hardened all four existing scripts (`check-api-docs.mjs`, `check-screenplay-boundary.mjs`,
+      `check-screenplay-provider.mjs`, `generate-api-docs.mjs`) and added `tests/contractScripts.spec.ts`
+      proving fail-closed negative controls (pure helpers + real subprocess exit codes) across all
+      five scripts and workflow governance.
+- [x] **Workstream D (`R-04`):** Reconciled `docs/screenplay-flow-through-the-sut.md`,
+      `SCREENPLAY.md`, `README.md`, `docs/project-structure-and-test-architecture.md`,
+      `CHANGELOG.md` (adding omitted `CAL-21`, PRs #43–#46, and `CAL-26` under `[Unreleased]`),
+      and `docs/backlog.md` (`v22 -> v23`); authored immutable implementation log and walkthrough.
+- [x] **Verification:** `npm run audit:ci` PASS (`0/0`), `npm run verify` PASS (`67/67`: `9`
+      `provider-contract` + `58` remaining `unit-and-api`/`bdd`, `0` skipped), `npm run docs:api`
+      deterministic (`"2 + 3 = 5"`, `0` occurrences of `"2 add 3"`). Post-merge exact-main `CI` and
+      live Pages check remain gated on explicit owner merge.
+
+**Status:** ✅ RESOLVED 2026-12-23 (branch `maint/cal-26-xps-01-tranche-3-remediation`, pending
+owner merge). Incorporates and closes `CAL-C1`.
+
+---
 
 #### Provider-switching Phase 2 (`CAL-22..25`) — ✅ Resolved 2026-08-19
 
@@ -621,14 +695,16 @@ review recommendation **not** actioned by this cycle is the optional OpenAPI con
 | MEDIUM (10–19) | 0 | — | — |
 | LOW (0–9) | 0 | — | — |
 | **Total Outstanding** | **0** | — | No promoted work remains |
-| Resolved | Provider-switching Phase 2 (CAL-22..25) + 4 risks + 5 review refinements (CAL-01..05) + public-readiness reconciliation + 3 optional refinements (CAL-06, CAL-11, CAL-12) + review v2 close-out (TRIAGE-01..04) + review v1/Codex close-out (CAL-15..20) | ~3 hrs + 6 review/delivery cycles | |
+| Resolved | CAL-26 (`XPS-01` Tranche 3, incorporating `CAL-C1`) + Provider-switching Phase 2 (CAL-22..25) + CAL-21 + 4 risks + 5 review refinements (CAL-01..05) + public-readiness reconciliation + 3 optional refinements (CAL-06, CAL-11, CAL-12) + review v2 close-out (TRIAGE-01..04) + review v1/Codex close-out (CAL-15..20) | ~3 hrs + 7 review/delivery cycles | |
 
 ---
 
 ## Potential Next Steps
 
 **Current required sequence:** none. The project closed and moved to resting status on 2026-08-19
-after CAL-22..25 completed Provider-switching Phase 2. The accepted boundaries remain in
+after CAL-22..25 completed Provider-switching Phase 2, was briefly reopened under owner-approved
+`CAL-26` (`2026-12-23`, `XPS-01` Tranche 3), and returns to closed/resting status with zero
+outstanding work and zero unauthorised candidates. The accepted boundaries remain in
 [`ADR 0002`](./adr/0002-consume-screenplay-provider-via-pinned-release.md) and
 [`ADR 0003`](./adr/0003-bound-provider-portability-proof.md). A fresh review or explicit owner
 promotion must reopen the project before new work is added.
@@ -659,16 +735,9 @@ backlog.
 
 ### Candidates (not authorised)
 
-**CAL-C1 — prove the three `verify` contract scripts fail on bad input.** Recorded on 2026-12-13 from
-P-15 batch 2 of the portfolio
-[verdict-script survey](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/portfolio-docs/PORTFOLIO_VERDICT_SCRIPT_NEGATIVE_CONTROLS_SURVEY_2026-12-12.md),
-read at `b15c03f`, under the owner-approved
-[batch 2 plan](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/docs/implementation-plans/2026-12-12_p15-phase1-batch2-sort-remaining-rows.md).
-Not promoted: it is not counted as outstanding and does not reopen the project, which still needs a
-fresh review or explicit owner promotion first. The tests never reference `scripts/`, so nothing
-proves that `scripts/check-api-docs.mjs`, `scripts/check-screenplay-boundary.mjs` or
-`scripts/check-screenplay-provider.mjs` fails when its inputs are missing, empty or inconsistent.
-Suggested: one bad-input fixture per script, checked at the exit code. Suggested priority: LOW.
+_None._ (`CAL-C1` — proving all repository contract/build scripts fail on bad input, recorded
+2026-12-13 in PR #45 from P-15 batch 2 — was promoted and resolved inside `CAL-26` on 2026-12-23 via
+`tests/contractScripts.spec.ts` and hardened `scripts/*.mjs`.)
 
 ---
 

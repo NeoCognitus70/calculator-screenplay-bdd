@@ -13,6 +13,9 @@
  * bytes.
  */
 
+import type { CalculationRequest, CalculationSuccessResponse } from '../calculatorContracts.js';
+import { calculate } from '../calculatorDomain.js';
+
 interface SchemaObject {
   readonly type?: string;
   readonly required?: readonly string[];
@@ -49,6 +52,17 @@ export interface OpenApiDocument {
 
 /** The relative filename of the raw contract emitted beside this page. */
 export const OPENAPI_JSON_FILENAME = 'openapi.json';
+
+export interface IllustrativeCalculationExample {
+  readonly request: CalculationRequest;
+  readonly response: CalculationSuccessResponse;
+}
+
+const DEFAULT_ILLUSTRATIVE_REQUEST: CalculationRequest = {
+  leftOperand: 2,
+  operator: 'add',
+  rightOperand: 3,
+};
 
 function escapeHtml(value: string): string {
   return value
@@ -166,19 +180,28 @@ function renderOperation(method: string, path: string, op: OperationObject): str
 
 /**
  * An illustrative, clearly-labelled request/response example for the primary
- * calculation endpoint. It is a hand-written illustration in the renderer, not
- * part of the contract — so the OpenAPI document (and the CAL-16 version policy)
+ * calculation endpoint. The response is derived from `calculatorDomain.ts`
+ * rather than hand-written so the rendered reference cannot drift from the
+ * real domain rules, while the OpenAPI document (and CAL-16 version policy)
  * stays untouched. Rendered only when the endpoint exists.
  */
-function renderIllustrativeExample(doc: OpenApiDocument): string {
+function renderIllustrativeExample(
+  doc: OpenApiDocument,
+  example?: IllustrativeCalculationExample,
+): string {
   if (!doc.paths['/api/calculations']?.['post']) return '';
-  const request = JSON.stringify({ leftOperand: 2, operator: 'add', rightOperand: 3 }, null, 2);
-  const response = JSON.stringify({ result: 5, expression: '2 add 3' }, null, 2);
+  const resolved = example ?? {
+    request: DEFAULT_ILLUSTRATIVE_REQUEST,
+    response: calculate(DEFAULT_ILLUSTRATIVE_REQUEST),
+  };
+  const request = JSON.stringify(resolved.request, null, 2);
+  const response = JSON.stringify(resolved.response, null, 2);
   return [
     '<section class="example">',
     '<h2>Illustrative example</h2>',
-    '<p class="muted">Illustrative only — hand-written to show the shape of a request and a ',
-    'successful response. It is not executed and not part of the contract.</p>',
+    '<p class="muted">Illustrative only — derived from the pure calculator domain rules to show ',
+    'the shape of a request and a successful response. It is not executed against a live server ',
+    'and is not part of the OpenAPI contract.</p>',
     '<p><strong>POST</strong> <code>/api/calculations</code></p>',
     `<pre class="code" aria-label="Example request body">${escapeHtml(request)}</pre>`,
     '<p class="muted">→ <code>200 OK</code></p>',
@@ -230,7 +253,10 @@ const STYLE = `
  * Renders the OpenAPI document as a complete, self-contained HTML reference.
  * Pure: no I/O, no network, no timestamps.
  */
-export function renderApiReference(doc: OpenApiDocument): string {
+export function renderApiReference(
+  doc: OpenApiDocument,
+  example?: IllustrativeCalculationExample,
+): string {
   const operations = Object.entries(doc.paths)
     .flatMap(([path, item]) =>
       Object.entries(item).map(([method, op]) => renderOperation(method, path, op)),
@@ -261,7 +287,7 @@ a running service and does <strong>not</strong> call <code>/health</code> or
 ${doc.info.description ? `<p>${escapeHtml(doc.info.description)}</p>` : ''}
 <h2>Endpoints</h2>
 ${operations}
-${renderIllustrativeExample(doc)}
+${renderIllustrativeExample(doc, example)}
 <h2>Schemas</h2>
 ${schemas}
 <footer>

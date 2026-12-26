@@ -23,6 +23,7 @@ const uiOperators = ['add', 'subtract', 'multiply', 'divide'] as const satisfies
 
 const form = requireElement<HTMLFormElement>('calculator-form');
 const resultOutput = requireElement<HTMLOutputElement>('calculation-result');
+let submissionSequence = 0;
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -30,12 +31,12 @@ form.addEventListener('submit', (event) => {
 });
 
 form.addEventListener('reset', () => {
-  resultOutput.dataset.state = 'idle';
-  resultOutput.value = 'Enter values and calculate.';
-  resultOutput.textContent = 'Enter values and calculate.';
+  submissionSequence += 1;
+  showIdle();
 });
 
 async function submitCalculation(formData: FormData): Promise<void> {
+  const sequence = ++submissionSequence;
   const request = readCalculationRequest(formData);
 
   if (!request) {
@@ -43,8 +44,14 @@ async function submitCalculation(formData: FormData): Promise<void> {
     return;
   }
 
-  // The data-state contract is total: every submission must settle to
-  // 'success' or 'error', never stay stuck at 'idle' with an unhandled
+  // Enter an explicit pending state before awaiting network I/O so repeated
+  // submissions cannot appear already settled from an earlier result, and tag
+  // each flight with a monotonic sequence ID so delayed responses never
+  // overwrite a newer calculation or reset.
+  showPending();
+
+  // The data-state contract is total: every active submission settles to
+  // 'success' or 'error', never staying stuck in 'pending' with an unhandled
   // rejection. A network failure (offline, DNS, aborted request) or a
   // response body that is not valid JSON both throw before `response.ok` can
   // be checked, so both the fetch and the body parse are covered.
@@ -58,6 +65,9 @@ async function submitCalculation(formData: FormData): Promise<void> {
     });
 
     const body = (await response.json()) as CalculationSuccessResponse | ApiErrorResponse;
+    if (sequence !== submissionSequence) {
+      return;
+    }
 
     if (!response.ok) {
       showError('details' in body ? body.details.join(' ') : 'The calculation failed.');
@@ -66,6 +76,9 @@ async function submitCalculation(formData: FormData): Promise<void> {
 
     showResult((body as CalculationSuccessResponse).expression);
   } catch {
+    if (sequence !== submissionSequence) {
+      return;
+    }
     showError('The calculator service could not be reached.');
   }
 }
@@ -112,14 +125,28 @@ function isUiOperator(value: FormDataEntryValue | null): value is CalculatorOper
   return typeof value === 'string' && (uiOperators as readonly string[]).includes(value);
 }
 
+function showIdle(): void {
+  resultOutput.dataset.state = 'idle';
+  resultOutput.removeAttribute('aria-busy');
+  resultOutput.value = 'Enter values and calculate.';
+  resultOutput.textContent = 'Enter values and calculate.';
+}
+
+function showPending(): void {
+  resultOutput.dataset.state = 'pending';
+  resultOutput.setAttribute('aria-busy', 'true');
+}
+
 function showResult(message: string): void {
   resultOutput.dataset.state = 'success';
+  resultOutput.removeAttribute('aria-busy');
   resultOutput.value = message;
   resultOutput.textContent = message;
 }
 
 function showError(message: string): void {
   resultOutput.dataset.state = 'error';
+  resultOutput.removeAttribute('aria-busy');
   resultOutput.value = message;
   resultOutput.textContent = message;
 }

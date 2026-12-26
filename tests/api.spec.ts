@@ -7,7 +7,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { buildApiDocsArtefacts } from '../src/apidocs/generateApiDocs.js';
 import { calculatorOperators } from '../src/calculatorContracts.js';
+import { calculate } from '../src/calculatorDomain.js';
 
 test.describe('Calculator REST API', () => {
   test('reports service health and exposes its OpenAPI contract', async ({ request }) => {
@@ -71,6 +73,25 @@ test.describe('Calculator REST API', () => {
       error: 'Unprocessable Content',
       details: ['Division by zero is undefined.'],
     });
+  });
+
+  test('returns 422 when finite operands overflow to a non-finite result', async ({ request }) => {
+    const overflowCases = [
+      { leftOperand: 1e308, operator: 'multiply', rightOperand: 10 },
+      { leftOperand: -1e308, operator: 'multiply', rightOperand: 10 },
+      { leftOperand: 1e308, operator: 'divide', rightOperand: 1e-10 },
+      { leftOperand: 1e308, operator: 'add', rightOperand: 1e308 },
+    ] as const;
+
+    for (const payload of overflowCases) {
+      const response = await request.post('/api/calculations', { data: payload });
+
+      expect(response.status()).toBe(422);
+      expect(await response.json()).toEqual({
+        error: 'Unprocessable Content',
+        details: ['Calculation result must be a finite number.'],
+      });
+    }
   });
 
   test('returns 400 when the request body is not valid JSON', async ({ request }) => {
@@ -198,5 +219,14 @@ test.describe('Calculator REST API', () => {
     expect(lock.version).toBe(source);
     expect(lock.packages['']?.version).toBe(source);
     expect(openapi.info.version).toBe(source);
+  });
+
+  test('derives the static API reference illustrative example from calculatorDomain', () => {
+    const expected = calculate({ leftOperand: 2, operator: 'add', rightOperand: 3 });
+    const { indexHtml } = buildApiDocsArtefacts();
+
+    expect(indexHtml).toContain(expected.expression);
+    expect(indexHtml).toContain('&quot;expression&quot;: &quot;2 + 3 = 5&quot;');
+    expect(indexHtml).not.toContain('2 add 3');
   });
 });

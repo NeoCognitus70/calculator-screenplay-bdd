@@ -6,63 +6,77 @@ anyone reading the repository for the first time; for the *why* of the
 Screenplay style itself, read
 [Screenplay Flow Through The System Under Test](./screenplay-flow-through-the-sut.md).
 
-Every structural claim below is taken from `playwright.config.ts` and
-`package.json` as of writing; if those files change, update this note.
+Every structural claim below is taken from `playwright.config.ts`,
+`package.json`, `.nvmrc`, and `.github/workflows/*.yml`; if those files change,
+update this note.
 
 ## Directory layout
 
 ```text
 public/      Static browser UI (index.html, styles.css) served by the HTTP adapter.
-src/         The system under test (SUT): pure domain, HTTP server, UI controller.
-features/    Gherkin .feature files — the business-readable BDD examples.
+src/         The system under test (SUT): domain, HTTP server, port parser, API docs renderer, UI controller.
+features/    Gherkin .feature files (business-readable BDD examples).
 tests/       Two distinct kinds of test code (see below).
-docs/        This note, the Screenplay flow guide, ADRs, and the backlog.
-scripts/     Deterministic provider/API-document generation and drift checks.
+docs/        Architecture notes, Screenplay flow guide, ADRs, audit policy, plans, logs, walkthroughs and backlog.
+scripts/     Deterministic provider, boundary, API-doc and dependency-audit guard/generation scripts.
+.nvmrc       Explicit Node 24 LTS pin used locally and by Pages/audit workflows.
 ```
 
-### `src/` — the system under test
+### `src/` - the system under test
 
-The application is a small, dependency-free calculator. The domain
-(`calculatorDomain.ts`) is pure and knows nothing about HTTP or the browser;
-`calculatorHttpServer.ts` adapts it to Node's built-in `http` module and serves
-the static `public/` UI; `uiController.ts` is the browser-side controller; and
-`startServer.ts` is the entry point that `npm run dev` builds and runs. The REST
-contract lives in `calculatorContracts.ts` with a hand-written OpenAPI document
-in `openApiDocument.ts`.
+The application is a small, dependency-free calculator:
 
-### `features/` — the Gherkin examples
+- `calculatorDomain.ts` holds pure rules, request validation, and the finite-result overflow guard
+  (`UnsupportedCalculationError` -> HTTP `422`), with zero HTTP or browser dependencies.
+- `calculatorContracts.ts` defines shared REST request/response types and operator literals.
+- `openApiDocument.ts` holds the hand-written OpenAPI 3.1 contract served verbatim at `/openapi.json`.
+- `apidocs/generateApiDocs.ts` and `apidocs/renderApiReference.ts` render the deterministic,
+  self-contained static API reference for GitHub Pages, deriving the illustrative `2 + 3 = 5`
+  example directly from `calculatorDomain.ts`.
+- `calculatorHttpServer.ts` adapts the domain to Node's built-in `http` module, enforces JSON
+  content-type (`415`), 10 KiB body cap (`413`), malformed-URL `400`, top-level `500` error
+  handling, and serves static assets relative to `import.meta.url` (independent of `process.cwd()`).
+- `parsePort.ts` and `environment.ts` share strict full-string TCP port validation (`1..65535`)
+  with `playwright.config.ts`.
+- `uiController.ts` is the standalone browser controller maintaining the total
+  `idle` -> `pending` (`aria-busy="true"`) -> `success` | `error` state machine with monotonic
+  submission sequencing so stale responses never overwrite a newer calculation or reset.
+- `startServer.ts` is the entry point built and executed by `npm run dev`.
+
+### `features/` - the Gherkin examples
 
 Two feature files describe externally meaningful behaviour:
 
-- `calculator-api.feature` — REST API examples.
-- `calculator-ui.feature` — browser-workflow examples.
+- `calculator-api.feature` - REST API examples.
+- `calculator-ui.feature` - browser-workflow examples.
 
 These contain no selectors or HTTP mechanics; they are the readable top of the
 test pyramid. `playwright-bdd` turns them into runnable Playwright specs (see
 [bddgen](#how-bddgen-generates-the-bdd-specs) below).
 
-### `tests/` — two kinds of code in one folder
+### `tests/` - two kinds of code in one folder
 
 The `tests/` directory holds **two distinct things**, and the Playwright
 project split (below) is what keeps them separate:
 
-1. **Plain Playwright spec files** (`*.spec.ts`) — `api.spec.ts` (REST
-   integration), `domain.spec.ts` (unit tests over the pure domain), the bounded
-   `calculatorProviderConformance.spec.ts` / `calculatorProviderContract.spec.ts` portability proof,
-   and `uiController.spec.ts` (a browser-backed test that loads the UI, aborts the
-   `/api/calculations` route, and asserts the controller settles to an error
-   state). These are ordinary Playwright tests, not Gherkin-driven — but
-   `uiController.spec.ts` uses the `page` fixture like the `bdd` project's
-   specs do, it just is not generated from a feature file.
-2. **Screenplay glue for the BDD layer** — `calculatorSteps.ts` (the Gherkin
-   step bindings), plus the tasks/interactions/questions
-   (`calculatorTasks.ts`, `calculatorInteractions.ts`, `calculatorQuestions.ts`)
-   and the Playwright-to-Screenplay adapters (`screenplayApiClient.ts`,
-   `screenplayBrowseTheWeb.ts`). `calculatorFixtures.ts` owns one provider lifecycle per BDD
-   scenario, while `tests/screenplay/` contains the Calculator-owned contracts, static composition
-   gateway, hand-baked adapter and independent Promise-native proof adapter. These are imported by
-   specs or the generated BDD layer; they are not
-   `*.spec.ts` files and so are never picked up directly as tests.
+1. **Plain Playwright spec files (`*.spec.ts`)** - `domain.spec.ts` (pure domain rules and
+   overflow rejection), `api.spec.ts` (REST integration, overflow `422`, contract drift and
+   derived API reference check), `parsePort.spec.ts` (strict TCP port parsing),
+   `serverLifecycle.spec.ts` (bind/close lifecycle, malformed-URL `400`, and cwd-independent
+   static asset serving), `contractScripts.spec.ts` (`CAL-C1` fail-closed negative controls for
+   all five `scripts/*.mjs` tools and workflow governance), `uiController.spec.ts` (browser-backed
+   tests covering fetch aborts, CAL-17 blank/zero/decimal validation, initial `idle`, in-flight
+   `pending` + `aria-busy`, reset, and stale-response concurrency), and the bounded
+   `calculatorProviderConformance.spec.ts` / `calculatorProviderContract.spec.ts` portability proof.
+2. **Screenplay glue for the BDD layer** - `calculatorSteps.ts` (Gherkin step bindings), tasks,
+   interactions, and questions (`calculatorTasks.ts`, `calculatorInteractions.ts`,
+   `calculatorQuestions.ts`), and Playwright-to-Screenplay adapters (`screenplayApiClient.ts`,
+   `screenplayBrowseTheWeb.ts`). `calculatorFixtures.ts` owns split profile-specific BDD fixtures:
+   `calculatorRestScenario` (`{ request }`, zero Chromium launch or blank screenshots) and
+   `calculatorBrowserScenario` (`{ page }`), preserving `testInfo.error?.stack` on failure.
+   `tests/screenplay/` contains the Calculator-owned contracts, static composition gateway,
+   hand-baked adapter, and independent Promise-native proof adapter. Because these are not
+   `*.spec.ts` files, they are never picked up directly as tests.
 
 ## The three Playwright projects
 
@@ -71,67 +85,72 @@ kinds of `tests/` code stay apart:
 
 | Project | `testDir` | What it runs |
 |---|---|---|
-| `unit-and-api` | `tests` | The ordinary spec files, excluding `calculatorProviderConformance.spec.ts` and `calculatorProviderContract.spec.ts` — unit, REST integration, server lifecycle and controller specs. `uiController.spec.ts` is browser-backed, so despite its name this project is not purely non-browser. |
-| `provider-contract` | `tests` | Only the two `calculatorProvider*.spec.ts` files: 8 exported conformance cases plus the shared dual-provider REST profile. |
-| `bdd` | the `playwright-bdd` output dir | The Playwright specs **generated** from the Gherkin features, run under `devices['Desktop Chrome']`. |
+| `unit-and-api` | `tests` | Ordinary spec files excluding `calculatorProvider*.spec.ts`: `api.spec.ts` (14), `contractScripts.spec.ts` (8), `domain.spec.ts` (7), `parsePort.spec.ts` (13), `serverLifecycle.spec.ts` (4), and browser-backed `uiController.spec.ts` (8) - 54 tests total. |
+| `provider-contract` | `tests` | Only the two `calculatorProvider*.spec.ts` files: 8 exported conformance cases plus the 1 shared dual-provider REST profile (9 checks total). |
+| `bdd` | `features/.features-gen` | Playwright specs **generated** from the Gherkin features (4 scenarios total): 2 pure-REST scenarios using `calculatorRestScenario` (`{ request }` only, 0 browser screenshots) and 2 browser scenarios using `calculatorBrowserScenario` (`{ page }`, under `devices['Desktop Chrome']`, 2 teaching screenshots). |
 
 Because `unit-and-api` matches only `*.spec.ts`, the Screenplay glue files in
 `tests/` are excluded from that project; they reach the runner only via the
 generated BDD specs in the `bdd` project.
 
 All three projects share one `webServer`: Playwright starts the calculator once
-(`npm run dev`) and waits on `/health`, so every test — unit, API, or BDD —
-exercises the same deployed boundary a real user would reach. `reuseExistingServer`
-is on locally and off in CI.
+(`npm run dev`) and waits on `/health`, so every test exercises the same deployed
+boundary a real user would reach. `reuseExistingServer` is enabled locally and
+disabled in CI.
 
-The npm scripts target the projects directly:
+The npm scripts target the projects and guards directly:
 
-- `npm run test:unit` → `--project=unit-and-api`.
-- `npm run test:bdd` → `bddgen` then the `--project=bdd` tests.
-- `npm run test:provider-contract` → the isolated `provider-contract` project (9 checks).
-- `npm test` → `bddgen`, `unit-and-api` and `bdd` only (42 tests).
-- `npm run verify` → the named provider profile once, then `npm test`; 51 checks total without
-  running either provider spec twice.
+- `npm run audit:ci` -> `scripts/check-dependency-audit.mjs --run` (lockfile-only fail-closed audit).
+- `npm run test:unit` -> `--project=unit-and-api` (54 tests).
+- `npm run test:bdd` -> `bddgen` then `--project=bdd` (4 scenarios).
+- `npm run test:provider-contract` -> the isolated `provider-contract` project (9 checks).
+- `npm test` -> `bddgen`, `unit-and-api` and `bdd` only (58 tests).
+- `npm run verify` -> `check:screenplay-provider`, `check:screenplay-boundary`, `typecheck`,
+  `build`, `check-api-docs`, `test:provider-contract` (9), then `npm test` (58); 67 checks total
+  without running either provider spec twice.
 
 ## How `bddgen` generates the BDD specs
 
-The `bdd` project does not point at the `features/` folder directly. Instead,
+The `bdd` project does not point at `features/` directly. Instead,
 `playwright.config.ts` calls `defineBddConfig({ ... })`, which wires up:
 
-- `features: 'features/**/*.feature'` — the Gherkin source.
-- `steps: ['tests/calculatorFixtures.ts', 'tests/calculatorSteps.ts']` — the custom scenario fixture
-  plus the step definitions that bind each Gherkin sentence to Screenplay actors, tasks, and
+- `features: 'features/**/*.feature'` - the Gherkin source.
+- `steps: ['tests/calculatorFixtures.ts', 'tests/calculatorSteps.ts']` - the split profile fixtures
+  plus the step definitions binding each Gherkin sentence to Screenplay actors, tasks, and
   questions.
-- `outputDir: 'features/.features-gen'` — where generated specs are written.
+- `outputDir: 'features/.features-gen'` - where generated specs are written.
 
-`defineBddConfig(...)` returns that output directory, and the `bdd` project uses
-it as its `testDir`. The `npm run bddgen` script (`playwright-bdd`'s CLI) reads
-the features and steps and **writes runnable Playwright spec files into
-`features/.features-gen/`**. The `test` and `test:bdd` scripts run `bddgen`
-before invoking Playwright, so the generated specs are always current.
+`npm run bddgen` reads the features and steps and writes runnable Playwright spec
+files into `features/.features-gen/`. Generated `calculator-api.feature.spec.js`
+requests only `calculatorRestScenario` (never `page`), while
+`calculator-ui.feature.spec.js` requests `calculatorBrowserScenario`. The
+generated directory is build output and stays git-ignored.
 
-The generated directory is build output, not source: the source of truth is the
-feature text plus the step definitions, so `features/.features-gen/` is
-git-ignored. Run `bddgen` (or any script that calls it) after editing a feature
-or a step.
-
-## Putting it together — the test pyramid
+## Putting it together - the test pyramid
 
 ```text
-domain.spec.ts        unit         fast checks on the pure calculator rules
-api.spec.ts           integration  the REST boundary directly
-calculatorProvider*  contract     bounded conformance + dual-provider REST proof
-uiController.spec.ts  integration  browser-backed controller error handling
-                                    (network-failure state, no Gherkin)
-*.feature (via bdd)   acceptance   business-readable API + UI examples,
-                                    automated through the Screenplay layer
+domain.spec.ts           unit         pure calculator rules, validation and overflow rejection
+parsePort.spec.ts        unit         strict TCP port parsing boundary table
+contractScripts.spec.ts  contract     CAL-C1 fail-closed negative controls for all 5 scripts + workflows
+serverLifecycle.spec.ts  integration  HTTP server bind/close, malformed-URL 400 and cwd-safe assets
+api.spec.ts              integration  REST boundary, 400/413/415/422, version/enum drift, API docs
+calculatorProvider*      contract     bounded conformance + dual-provider REST proof (9 checks)
+uiController.spec.ts     integration  browser controller errors, input validation, state machine & concurrency
+*.feature (via bdd)      acceptance   business-readable API (no browser) + UI Screenplay scenarios
 ```
 
-`npm run verify` checks the immutable Screenplay-provider pin and guarded composition boundary,
-runs the typecheck/build/API-reference check, then runs `provider-contract` and the separately
-selected remainder. `providerContractProfile.ts` supplies executable provider count, REST case IDs,
-semantics and protected descriptions. CI runs the same non-duplicating sequence on every pull
-request and push to `main` from a standalone Calculator checkout under Node 20. The job uses the
-Playwright 1.61.1 Noble container that matches `package-lock.json`, so Chromium and its Linux
-dependencies are pre-provisioned instead of fetched through the runner's Ubuntu package mirror; a
-15-minute job timeout bounds infrastructure stalls.
+## CI, Pages and weekly dependency audit
+
+- `.github/workflows/ci.yml` runs `npm run verify` on every pull request and push to `main` across
+  a two-cell Node matrix (`[20, 24]`, keeping Ruleset `18941252` `verify (Node 20)` satisfied while
+  also gating Node 24 LTS). Both cells run inside the digest-pinned Playwright 1.61.1 Noble
+  container (`mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294a...`, matched against
+  `package-lock.json` by `check-screenplay-provider.mjs`), with a 15-minute job timeout and
+  40-character SHA-pinned Node 24 Actions.
+- `.github/workflows/pages.yml` builds, checks, and deploys the static API reference on pushes to
+  `main` using `.nvmrc` (Node 24), SHA-pinned Actions, explicit job timeouts (`15` / `10` minutes),
+  and deploy-only Pages permissions.
+- `.github/workflows/dependency-audit.yml` runs Mondays at `06:00 UTC`, on `workflow_dispatch`, and
+  on manifest/audit pull requests with `permissions: { contents: read }`, lockfile-only JSON
+  capture, fail-closed validation via `scripts/check-dependency-audit.mjs`, `$GITHUB_STEP_SUMMARY`
+  reporting, and 7-day `.results/audit/` artefact retention.

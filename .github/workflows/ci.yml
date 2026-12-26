@@ -3,6 +3,8 @@
 #
 # Per ADR 0002, package-lock.json resolves the immutable public v0.3.0 provider
 # release artefact. A standalone Calculator checkout is therefore sufficient.
+# Per CAL-26 Decision C-2(a), the [20, 24] matrix keeps active GitHub Ruleset
+# 18941252 (`verify (Node 20)`) satisfied while also gating Node 24 LTS.
 name: CI
 
 on:
@@ -16,7 +18,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   # The repo's .npmrc points npm's cache at a repo-local dir (a local-machine
@@ -26,29 +28,33 @@ env:
 
 jobs:
   verify:
-    name: verify (Node 20)
+    name: verify (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Match package-lock.json's Playwright version exactly. The image already
-    # contains Chromium and its Linux dependencies, avoiding a host apt mirror
-    # dependency before the repository's verification can start.
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 24]
+    # Match package-lock.json's Playwright version exactly and pin by immutable
+    # manifest digest. The image already contains Chromium and its Linux
+    # dependencies, avoiding a host apt mirror dependency before verification.
     container:
-      image: mcr.microsoft.com/playwright:v1.61.1-noble
+      image: mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
       options: --user 1001
     defaults:
       run:
         working-directory: calculator-screenplay-bdd
     steps:
       - name: Check out this repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: calculator-screenplay-bdd
           persist-credentials: false
 
-      - name: Set up Node 20
-        uses: actions/setup-node@v7
+      - name: Set up Node ${{ matrix.node }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: calculator-screenplay-bdd/package-lock.json
 
@@ -60,9 +66,9 @@ jobs:
 
       - name: Upload Playwright evidence on failure
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-failure-${{ github.run_id }}
+          name: playwright-failure-node${{ matrix.node }}-${{ github.run_id }}
           path: |
             calculator-screenplay-bdd/playwright-report/
             calculator-screenplay-bdd/test-results/
