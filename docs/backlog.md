@@ -7,6 +7,13 @@
 
 # Calculator Screenplay BDD — Backlog
 
+**Version:** 24 — **CAL-26 MERGED & VERIFIED; PROJECT CLOSED / RESTING** (2026-12-26): owner merged
+[PR #47](https://github.com/NeoCognitus70/calculator-screenplay-bdd/pull/47) at `main@a982cc4`;
+exact-head `main` [CI run 51967223345](https://github.com/NeoCognitus70/calculator-screenplay-bdd/actions/runs/51967223345)
+and [Pages run 51967223437](https://github.com/NeoCognitus70/calculator-screenplay-bdd/actions/runs/51967223437)
+passed; live API reference verified HTTP `200` (`8,063` B, `"2 + 3 = 5"`). `CAL-26 v1` marked
+`implemented`; project remains **Closed / Resting** with `0` open items and `0/0` audit.
+
 **Version:** 23 — **PROJECT CLOSED / RESTING AFTER CAL-26** (2026-12-23): briefly reopened under
 owner-approved child plan
 [`CAL-26 v1`](./implementation-plans/2026-12-23_cal-26-xps-01-tranche-3-remediation.md) (`XPS-01`
@@ -192,11 +199,13 @@ with decisions `C-1(a)` through `C-5(a)`.
       and `docs/backlog.md` (`v22 -> v23`); authored immutable implementation log and walkthrough.
 - [x] **Verification:** `npm run audit:ci` PASS (`0/0`), `npm run verify` PASS (`67/67`: `9`
       `provider-contract` + `58` remaining `unit-and-api`/`bdd`, `0` skipped), `npm run docs:api`
-      deterministic (`"2 + 3 = 5"`, `0` occurrences of `"2 add 3"`). Post-merge exact-main `CI` and
-      live Pages check remain gated on explicit owner merge.
+      deterministic (`"2 + 3 = 5"`, `0` occurrences of `"2 add 3"`). Merged on owner authority in
+      [PR #47](https://github.com/NeoCognitus70/calculator-screenplay-bdd/pull/47) (`main@a982cc4`,
+      `2026-12-26`); exact-head `main` `CI` (`51967223345`) and `Pages` (`51967223437`) passed;
+      live API reference HTTP `200` (`8,063` B).
 
-**Status:** ✅ RESOLVED 2026-12-23 (branch `maint/cal-26-xps-01-tranche-3-remediation`, pending
-owner merge). Incorporates and closes `CAL-C1`.
+**Status:** ✅ RESOLVED 2026-12-26 ([PR #47](https://github.com/NeoCognitus70/calculator-screenplay-bdd/pull/47),
+`main@a982cc4`). Incorporates and closes `CAL-C1`.
 
 ---
 
